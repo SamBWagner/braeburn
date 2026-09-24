@@ -78,6 +78,14 @@ type BuildHeaderOptions = {
   terminalDimensions?: TerminalDimensions;
 };
 
+function buildCategoryHeading(categoryId: DisplayStep["categoryId"]): string {
+  if (categoryId === "custom") {
+    return "User-managed commands";
+  }
+
+  return `System / ${getStepCategoryLabel(categoryId)}`;
+}
+
 export function buildHeaderLines(options: BuildHeaderOptions): string[] {
   const { steps, version, logoVisibility, currentStepIndex, currentPhase, completedStepRecords } = options;
   const activityFrameIndex = options.activityFrameIndex ?? 0;
@@ -87,7 +95,7 @@ export function buildHeaderLines(options: BuildHeaderOptions): string[] {
   const stepLines: string[] = [];
   const indexedSteps = steps.map((step, stepIndex) => ({ step, stepIndex, categoryId: step.categoryId }));
   for (const section of buildCategorySectionsInOrder(indexedSteps)) {
-    stepLines.push(chalk.dim(`System / ${getStepCategoryLabel(section.categoryId)}`));
+    stepLines.push(chalk.dim(buildCategoryHeading(section.categoryId)));
     for (const indexedStep of section.items) {
       const icon = stepTrackerIcon(phases[indexedStep.stepIndex], activityFrameIndex);
       const name = isActivePhase(phases[indexedStep.stepIndex]) ? chalk.white(indexedStep.step.name) : chalk.dim(indexedStep.step.name);

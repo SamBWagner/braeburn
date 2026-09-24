@@ -203,7 +203,10 @@ export async function runUpdateEngine(options: RunUpdateEngineOptions): Promise<
     }
 
     state.currentPhase = "prompting-to-run";
-    state.currentPrompt = { question: `Run ${step.name} update?`, warning: step.warning };
+    state.currentPrompt = {
+      question: step.promptQuestion ?? `Run ${step.name} update?`,
+      warning: step.warning,
+    };
     reportState(state, options.onStateChanged);
 
     const runPrompt = await resolvePrompt(promptMode, options.askForConfirmation);

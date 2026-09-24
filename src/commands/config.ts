@@ -1,6 +1,7 @@
 import readline from "node:readline";
 import chalk from "chalk";
 import {
+  addCustomCommandToConfig,
   readConfig,
   writeConfig,
   resolveConfigPath,
@@ -10,6 +11,7 @@ import {
   applySettingToConfig,
   cleanConfigForWrite,
   PROTECTED_STEP_IDS,
+  removeCustomCommandFromConfig,
   type BraeburnConfig,
 } from "../config.js";
 import {
@@ -48,6 +50,15 @@ type ConfigViewItem = {
 type RunConfigUpdateCommandOptions = {
   settingUpdates: Record<string, DesiredState>;
   allSteps: Step[];
+};
+
+type RunConfigAddCommandOptions = {
+  name: string;
+  command: string;
+};
+
+type RunConfigRemoveCommandOptions = {
+  id: string;
 };
 
 export async function runConfigCommand(options: RunConfigCommandOptions): Promise<void> {
@@ -145,6 +156,32 @@ export async function runConfigUpdateCommand(options: RunConfigUpdateCommandOpti
   process.stdout.write(`\nConfig saved to ${chalk.dim(configPath)}\n`);
 }
 
+export async function runConfigAddCommand(options: RunConfigAddCommandOptions): Promise<void> {
+  const config = await readConfig();
+  const { id, updatedConfig } = addCustomCommandToConfig(config, options);
+
+  await writeConfig(cleanConfigForWrite(updatedConfig));
+
+  const configPath = await resolveConfigPath();
+  process.stdout.write(`Added custom command ${chalk.bold(options.name)} (${chalk.dim(id)}).\n`);
+  process.stdout.write(`Config saved to ${chalk.dim(configPath)}\n`);
+}
+
+export async function runConfigRemoveCommand(options: RunConfigRemoveCommandOptions): Promise<void> {
+  const config = await readConfig();
+  const { removedCommand, updatedConfig } = removeCustomCommandFromConfig(config, options.id);
+
+  if (!removedCommand) {
+    throw new Error(`No custom command with ID "${options.id}".`);
+  }
+
+  await writeConfig(cleanConfigForWrite(updatedConfig));
+
+  const configPath = await resolveConfigPath();
+  process.stdout.write(`Removed custom command ${chalk.bold(removedCommand.name)} (${chalk.dim(options.id)}).\n`);
+  process.stdout.write(`Config saved to ${chalk.dim(configPath)}\n`);
+}
+
 type BuildConfigTableOutputOptions = {
   config: BraeburnConfig;
   configPath: string;
@@ -187,6 +224,18 @@ export function buildConfigTableOutput(options: BuildConfigTableOutputOptions): 
   lines.push("─".repeat(settingColumnWidth + 16));
   const logoEnabled = isLogoEnabled(config);
   lines.push(`${"logo".padEnd(settingColumnWidth)}${logoEnabled ? chalk.green("enabled") : chalk.red("disabled")}`);
+
+  if (config.custom && config.custom.length > 0) {
+    lines.push("");
+    lines.push(chalk.bold("User-managed commands"));
+    lines.push(`${"ID".padEnd(settingColumnWidth)}${"Name".padEnd(settingColumnWidth)}Command`);
+    lines.push("─".repeat(settingColumnWidth * 2 + 16));
+    for (const customCommand of config.custom) {
+      lines.push(
+        `${customCommand.id.padEnd(settingColumnWidth)}${customCommand.name.padEnd(settingColumnWidth)}${customCommand.command}`,
+      );
+    }
+  }
 
   lines.push("");
   return lines.join("\n") + "\n";

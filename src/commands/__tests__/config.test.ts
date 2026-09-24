@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyConfigUpdates } from "../config.js";
+import { applyConfigUpdates, buildConfigTableOutput } from "../config.js";
 import { type BraeburnConfig } from "../../config.js";
 
 function emptyConfig(): BraeburnConfig {
@@ -114,5 +114,33 @@ describe("applyConfigUpdates", () => {
       const result = applyConfigUpdates(emptyConfig(), { nvm: "disable" });
       expect(result.changes).toEqual([]);
     });
+  });
+});
+
+describe("buildConfigTableOutput", () => {
+  it("shows custom command names and commands in a dedicated section", () => {
+    const output = buildConfigTableOutput({
+      config: {
+        steps: {},
+        custom: [{ id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" }],
+      },
+      configPath: "/tmp/braeburn-config",
+      allSteps: [],
+    });
+
+    expect(output).toContain("User-managed commands");
+    expect(output).toContain("oh-my-zsh");
+    expect(output).toContain("Oh My Zsh");
+    expect(output).toContain("omz update");
+  });
+
+  it("omits the custom section when no custom commands are configured", () => {
+    const output = buildConfigTableOutput({
+      config: emptyConfig(),
+      configPath: "/tmp/braeburn-config",
+      allSteps: [],
+    });
+
+    expect(output).not.toContain("User-managed commands");
   });
 });

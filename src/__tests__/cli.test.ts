@@ -43,7 +43,9 @@ function makeDependencies(config: BraeburnConfig = { steps: {} }) {
     applyUpdateCommandResult: vi.fn(),
     configFileExists: vi.fn(async () => true),
     readConfig: vi.fn(async () => config),
+    runConfigAddCommand: vi.fn(async () => {}),
     runConfigCommand: vi.fn(async () => {}),
+    runConfigRemoveCommand: vi.fn(async () => {}),
     runConfigUpdateCommand: vi.fn(async () => {}),
     runLogCommand: vi.fn(async () => {}),
     runLogListCommand: vi.fn(),
@@ -91,6 +93,44 @@ describe("createBraeburnProgram", () => {
       logoVisibility: "visible",
       version: "9.9.9",
     });
+  });
+
+  it("runs configured custom commands after enabled built-in steps by default", async () => {
+    const homebrewStep = makeStep({ id: "homebrew" });
+    const npmStep = makeStep({ id: "npm", name: "npm" });
+    const dependencies = makeDependencies({
+      steps: { npm: false },
+      custom: [
+        { id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" },
+        { id: "mise", name: "Mise", command: "mise upgrade" },
+      ],
+    });
+    const { processLike } = makeProcessLike();
+    const program = createBraeburnProgram({
+      allSteps: [homebrewStep, npmStep],
+      dependencies,
+      processLike,
+      version: "9.9.9",
+    });
+
+    await program.parseAsync(["-y"], { from: "user" });
+
+    const updateOptions = dependencies.runUpdateCommand.mock.calls[0][0];
+    expect(updateOptions.steps).toEqual([
+      homebrewStep,
+      expect.objectContaining({
+        id: "custom-oh-my-zsh",
+        name: "Oh My Zsh",
+        description: "omz update",
+        categoryId: "custom",
+      }),
+      expect.objectContaining({
+        id: "custom-mise",
+        name: "Mise",
+        description: "mise upgrade",
+        categoryId: "custom",
+      }),
+    ]);
   });
 
   it("reports unknown update steps without running updates", async () => {
@@ -156,6 +196,30 @@ describe("createBraeburnProgram", () => {
     expect(renderedHelp).toContain("braeburn nvm pyenv rustup");
     expect(renderedHelp).toContain("uv         Upgrade tools installed with uv");
     expect(renderedHelp).toContain("gh         Upgrade installed GitHub CLI extensions");
+  });
+
+  it("documents configured custom commands in update and config help", () => {
+    const updateHelpOutput: string[] = [];
+    const configAddHelpOutput: string[] = [];
+    const program = createBraeburnProgram({
+      allSteps: [makeStep()],
+      dependencies: makeDependencies(),
+      processLike: makeProcessLike().processLike,
+      version: "9.9.9",
+    });
+    const updateCommand = program.commands.find((command) => command.name() === "update");
+    const configCommand = program.commands.find((command) => command.name() === "config");
+    const configAddCommand = configCommand?.commands.find((command) => command.name() === "add");
+    updateCommand?.configureOutput({ writeOut: (output) => updateHelpOutput.push(output) });
+    configAddCommand?.configureOutput({ writeOut: (output) => configAddHelpOutput.push(output) });
+
+    updateCommand?.outputHelp();
+    configAddCommand?.outputHelp();
+
+    expect(updateHelpOutput.join("")).toContain("User-managed commands run after enabled built-in steps");
+    expect(configAddHelpOutput.join("")).toContain("--name <name>");
+    expect(configAddHelpOutput.join("")).toContain("--command <command>");
+    expect(configAddHelpOutput.join("")).toContain("run through your shell");
   });
 
   it("supports the documented log --brew alias", async () => {
@@ -242,6 +306,46 @@ describe("createBraeburnProgram", () => {
       });
     },
   );
+
+  it("routes config add options to the custom command handler", async () => {
+    const dependencies = makeDependencies();
+    const { processLike } = makeProcessLike();
+    const program = createBraeburnProgram({
+      allSteps: [makeStep()],
+      dependencies,
+      processLike,
+      version: "9.9.9",
+    });
+
+    await program.parseAsync([
+      "config",
+      "add",
+      "--name",
+      "Oh My Zsh",
+      "--command",
+      "omz update",
+    ], { from: "user" }).catch(() => {});
+
+    expect(dependencies.runConfigAddCommand).toHaveBeenCalledWith({
+      name: "Oh My Zsh",
+      command: "omz update",
+    });
+  });
+
+  it("routes config remove identifiers to the custom command handler", async () => {
+    const dependencies = makeDependencies();
+    const { processLike } = makeProcessLike();
+    const program = createBraeburnProgram({
+      allSteps: [makeStep()],
+      dependencies,
+      processLike,
+      version: "9.9.9",
+    });
+
+    await program.parseAsync(["config", "remove", "oh-my-zsh"], { from: "user" }).catch(() => {});
+
+    expect(dependencies.runConfigRemoveCommand).toHaveBeenCalledWith({ id: "oh-my-zsh" });
+  });
 });
 
 describe("reportCliError", () => {

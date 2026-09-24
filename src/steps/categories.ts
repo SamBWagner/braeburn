@@ -4,7 +4,8 @@ export type StepCategoryId =
   | "cli-tools"
   | "runtimes"
   | "shell"
-  | "maintenance";
+  | "maintenance"
+  | "custom";
 
 export type StepCategoryDefinition = {
   id: StepCategoryId;
@@ -18,6 +19,7 @@ const STEP_CATEGORY_DEFINITIONS: StepCategoryDefinition[] = [
   { id: "aspire", label: "Aspire" },
   { id: "shell", label: "Shell" },
   { id: "maintenance", label: "Maintenance" },
+  { id: "custom", label: "User-managed commands" },
 ];
 
 const STEP_CATEGORY_DEFINITION_BY_ID = new Map<StepCategoryId, StepCategoryDefinition>(

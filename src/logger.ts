@@ -4,8 +4,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const DEFAULT_LOG_DIRECTORY = join(homedir(), ".braeburn", "logs");
+const LOG_FILE_NAME_PATTERN = /^(?<stepId>.+)-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.log$/;
 
 export type StepLogWriter = (line: string) => Promise<void>;
+
+function getStepIdFromLogFileName(fileName: string): string | undefined {
+  return fileName.match(LOG_FILE_NAME_PATTERN)?.groups?.stepId;
+}
 
 async function ensureDirectoryExists(directoryPath: string): Promise<void> {
   if (existsSync(directoryPath)) {
@@ -44,7 +49,7 @@ export function findLatestLogFileForStep(
 
   const allFiles = readdirSync(logDirectory);
   const filesForThisStep = allFiles
-    .filter((fileName: string) => fileName.startsWith(`${stepId}-`))
+    .filter((fileName: string) => getStepIdFromLogFileName(fileName) === stepId)
     .sort()
     .reverse();
 
@@ -66,7 +71,7 @@ export function listAllStepIdsWithLogs(
 
   const stepIds = new Set<string>(
     allFiles
-      .map((fileName: string) => fileName.split("-")[0])
+      .map(getStepIdFromLogFileName)
       .filter((maybeStepId: string | undefined): maybeStepId is string => Boolean(maybeStepId))
   );
 

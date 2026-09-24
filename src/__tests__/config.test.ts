@@ -1,10 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
+  addCustomCommandToConfig,
   isSettingEnabled,
   isStepEnabled,
   isLogoEnabled,
   applySettingToConfig,
+  cleanConfigForWrite,
+  createCustomCommandId,
+  parseConfig,
   PROTECTED_STEP_IDS,
+  removeCustomCommandFromConfig,
   type BraeburnConfig,
 } from "../config.js";
 
@@ -173,5 +178,102 @@ describe("applySettingToConfig", () => {
     };
     const result = applySettingToConfig(conservativeConfig, "ohmyzsh", "disable");
     expect(result.steps).not.toHaveProperty("ohmyzsh");
+  });
+});
+
+describe("custom commands", () => {
+  it("parses a custom command from TOML", () => {
+    const config = parseConfig(`
+[[custom]]
+id = "oh-my-zsh"
+name = "Oh My Zsh"
+command = "omz update"
+`);
+
+    expect(config.custom).toEqual([
+      { id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" },
+    ]);
+  });
+
+  it("leaves custom commands absent for legacy configs", () => {
+    expect(parseConfig("[steps]\nnpm = false\n").custom).toBeUndefined();
+  });
+
+  it.each([
+    ["custom = true\n", '"custom" must be an array of custom command tables.'],
+    ["[[custom]]\nid = \"bad id\"\nname = \"Tool\"\ncommand = \"tool update\"\n", '"custom[0].id" must be a lowercase slug.'],
+    ["[[custom]]\nid = \"tool\"\nname = \" \"\ncommand = \"tool update\"\n", '"custom[0].name" must not be blank.'],
+    ["[[custom]]\nid = \"tool\"\nname = \"Tool\"\ncommand = \" \"\n", '"custom[0].command" must not be blank.'],
+  ])("rejects invalid custom configuration %s", (toml, expectedError) => {
+    expect(() => parseConfig(toml)).toThrow(expectedError);
+  });
+
+  it("rejects duplicate custom command identifiers", () => {
+    expect(() => parseConfig(`
+[[custom]]
+id = "oh-my-zsh"
+name = "Oh My Zsh"
+command = "omz update"
+
+[[custom]]
+id = "oh-my-zsh"
+name = "Duplicate"
+command = "duplicate update"
+`)).toThrow('Duplicate custom command ID "oh-my-zsh".');
+  });
+
+  it("generates a stable custom command identifier", () => {
+    expect(createCustomCommandId(" Oh  My_Zsh! ")).toBe("oh-my-zsh");
+  });
+
+  it("adds a generated custom command without mutating the source config", () => {
+    const config = emptyConfig();
+
+    const result = addCustomCommandToConfig(config, {
+      name: "Oh My Zsh",
+      command: "omz update",
+    });
+
+    expect(result).toEqual({
+      id: "oh-my-zsh",
+      updatedConfig: {
+        steps: {},
+        custom: [{ id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" }],
+      },
+    });
+    expect(config).toEqual(emptyConfig());
+  });
+
+  it("rejects a duplicate generated custom command identifier", () => {
+    const config: BraeburnConfig = {
+      steps: {},
+      custom: [{ id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" }],
+    };
+
+    expect(() => addCustomCommandToConfig(config, {
+      name: "Oh My Zsh",
+      command: "omz update",
+    })).toThrow('Custom command "oh-my-zsh" already exists.');
+  });
+
+  it("removes a custom command by identifier", () => {
+    const config: BraeburnConfig = {
+      steps: {},
+      custom: [{ id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" }],
+    };
+
+    expect(removeCustomCommandFromConfig(config, "oh-my-zsh")).toEqual({
+      removedCommand: { id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" },
+      updatedConfig: { steps: {}, custom: [] },
+    });
+  });
+
+  it("retains custom commands when cleaning a config for write", () => {
+    const custom = { id: "oh-my-zsh", name: "Oh My Zsh", command: "omz update" };
+
+    expect(cleanConfigForWrite({ steps: { npm: false }, custom: [custom] })).toEqual({
+      steps: { npm: false },
+      custom: [custom],
+    });
   });
 });

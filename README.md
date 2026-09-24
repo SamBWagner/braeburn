@@ -16,6 +16,7 @@ npm install -g braeburn
 braeburn              # run all enabled steps interactively
 braeburn -y           # run all steps, auto-accept everything
 braeburn homebrew npm # run specific steps only
+braeburn config add --name "Oh My Zsh" --command "omz update"
 ```
 
 ## Commands
@@ -29,6 +30,8 @@ braeburn homebrew npm # run specific steps only
 | `braeburn config update` | Open interactive configuration editor |
 | `braeburn config update --no-<step>` | Disable a step |
 | `braeburn config update --<step>` | Re-enable a step |
+| `braeburn config add --name <name> --command <command>` | Add a custom update command |
+| `braeburn config remove <id>` | Remove a custom update command |
 
 ## Steps
 
@@ -51,6 +54,27 @@ Steps are grouped by system capability. For new setups, braeburn uses a conserva
 | `aspire` | Aspire | off | `aspire` |
 | `ohmyzsh` | Shell | off | `~/.oh-my-zsh` |
 | `cleanup` (`homebrew cleanup`) | Maintenance | off | `brew` |
+
+## User-managed commands
+
+Add a named shell command to the default update run:
+
+```sh
+braeburn config add --name "Oh My Zsh" --command "omz update"
+```
+
+Braeburn stores it in the config as a `[[custom]]` block:
+
+```toml
+[[custom]]
+id = "oh-my-zsh"
+name = "Oh My Zsh"
+command = "omz update"
+```
+
+User-managed commands run after enabled built-in steps when running `braeburn` or `braeburn -y`. They are not included when explicitly selecting built-in steps such as `braeburn homebrew -y`. Commands run through your shell, show a user-managed warning before interactive execution, and receive the normal confirmation prompt unless `-y` is supplied.
+
+List configured commands with `braeburn config list`, remove one with `braeburn config remove oh-my-zsh`, and view its latest log with `braeburn log custom-oh-my-zsh`.
 
 ## Requirements
 

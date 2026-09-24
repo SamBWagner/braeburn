@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -96,6 +96,18 @@ describe("findLatestLogFileForStep", () => {
     const result = findLatestLogFileForStep("homebrew", tempDir);
     expect(result).toBeNull();
   });
+
+  it("matches a custom log ID exactly when another ID shares its prefix", async () => {
+    const exactLogPath = join(tempDir, "custom-foo-2026-09-24T12-00-00-000Z.log");
+    await writeFile(exactLogPath, "exact custom log\n", "utf-8");
+    await writeFile(
+      join(tempDir, "custom-foo-bar-2026-09-24T12-01-00-000Z.log"),
+      "prefixed custom log\n",
+      "utf-8",
+    );
+
+    expect(findLatestLogFileForStep("custom-foo", tempDir)).toBe(exactLogPath);
+  });
 });
 
 describe("listAllStepIdsWithLogs", () => {
@@ -142,5 +154,15 @@ describe("listAllStepIdsWithLogs", () => {
 
     const result = listAllStepIdsWithLogs(tempDir);
     expect(result).toEqual(["homebrew"]);
+  });
+
+  it("retains hyphenated custom step IDs", async () => {
+    await writeFile(
+      join(tempDir, "custom-oh-my-zsh-2026-09-24T12-00-00-000Z.log"),
+      "custom log\n",
+      "utf-8",
+    );
+
+    expect(listAllStepIdsWithLogs(tempDir)).toEqual(["custom-oh-my-zsh"]);
   });
 });

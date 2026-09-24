@@ -65,6 +65,21 @@ describe("config file round-trips", () => {
     expect(result.defaultsProfile).toBe("conservative-v2");
   });
 
+  it("round-trips a config with custom commands", async () => {
+    const config: BraeburnConfig = {
+      steps: {},
+      custom: [{
+        id: "oh-my-zsh",
+        name: "Oh My Zsh",
+        command: "omz update && printf 'done\\n'",
+      }],
+    };
+    await writeTestConfig(config);
+    const result = await readTestConfig();
+
+    expect(result.custom).toEqual(config.custom);
+  });
+
   it("parses a hand-written TOML config", async () => {
     const toml = `
 [steps]

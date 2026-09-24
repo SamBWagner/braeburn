@@ -3,10 +3,15 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ALL_STEPS } from "./steps/catalog.js";
-import type { Step } from "./steps/index.js";
+import { createCustomSteps, type Step } from "./steps/index.js";
 import { applyUpdateCommandResult, runUpdateCommand } from "./commands/update.js";
 import { runLogCommand, runLogListCommand } from "./commands/log.js";
-import { runConfigCommand, runConfigUpdateCommand } from "./commands/config.js";
+import {
+  runConfigAddCommand,
+  runConfigCommand,
+  runConfigRemoveCommand,
+  runConfigUpdateCommand,
+} from "./commands/config.js";
 import { runSetupCommand } from "./commands/setup.js";
 import {
   ConfigReadError,
@@ -34,7 +39,9 @@ type CliCommandDependencies = {
   applyUpdateCommandResult: typeof applyUpdateCommandResult;
   configFileExists: typeof configFileExists;
   readConfig: typeof readConfig;
+  runConfigAddCommand: typeof runConfigAddCommand;
   runConfigCommand: typeof runConfigCommand;
+  runConfigRemoveCommand: typeof runConfigRemoveCommand;
   runConfigUpdateCommand: typeof runConfigUpdateCommand;
   runLogCommand: typeof runLogCommand;
   runLogListCommand: typeof runLogListCommand;
@@ -67,7 +74,9 @@ function resolveDependencies(overrides: Partial<CliCommandDependencies> | undefi
     applyUpdateCommandResult: overrides?.applyUpdateCommandResult ?? applyUpdateCommandResult,
     configFileExists: overrides?.configFileExists ?? configFileExists,
     readConfig: overrides?.readConfig ?? readConfig,
+    runConfigAddCommand: overrides?.runConfigAddCommand ?? runConfigAddCommand,
     runConfigCommand: overrides?.runConfigCommand ?? runConfigCommand,
+    runConfigRemoveCommand: overrides?.runConfigRemoveCommand ?? runConfigRemoveCommand,
     runConfigUpdateCommand: overrides?.runConfigUpdateCommand ?? runConfigUpdateCommand,
     runLogCommand: overrides?.runLogCommand ?? runLogCommand,
     runLogListCommand: overrides?.runLogListCommand ?? runLogListCommand,
@@ -162,6 +171,11 @@ Step descriptions:
   System / Maintenance:
   cleanup    homebrew cleanup (remove outdated Homebrew cache/downloads)
 
+  User-managed commands:
+  User-managed commands run after enabled built-in steps when no steps are specified.
+  Add one with: braeburn config add --name "Oh My Zsh" --command "omz update"
+  They run through your shell and prompt normally unless --yes is used.
+
 Examples:
   braeburn                  Run all enabled steps interactively
   braeburn -y               Run all enabled steps, auto-accept everything
@@ -196,6 +210,7 @@ Examples:
 
         if (stepArguments.length === 0) {
           stepsToRun = stepsToRun.filter((step) => isStepEnabled(config, step.id));
+          stepsToRun = [...stepsToRun, ...createCustomSteps(config.custom ?? [])];
         }
 
         const logoIsEnabled = updateOptions.logo !== false && isLogoEnabled(config);
@@ -274,6 +289,38 @@ Examples:
         allSteps,
         outputMode: "non-interactive",
       });
+    });
+
+  configCommand
+    .command("add")
+    .description("Add a custom update command")
+    .requiredOption("--name <name>", "Name shown during updates")
+    .requiredOption("--command <command>", "Shell command to run during default updates")
+    .addHelpText(
+      "after",
+      `
+Warning: custom commands run through your shell during default update runs.
+
+Example:
+  braeburn config add --name "Oh My Zsh" --command "omz update"
+      `,
+    )
+    .action(async (addOptions: { name: string; command: string }) => {
+      await dependencies.runConfigAddCommand(addOptions);
+    });
+
+  configCommand
+    .command("remove <id>")
+    .description("Remove a custom update command by ID")
+    .addHelpText(
+      "after",
+      `
+Example:
+  braeburn config remove oh-my-zsh
+      `,
+    )
+    .action(async (id: string) => {
+      await dependencies.runConfigRemoveCommand({ id });
     });
 
   const configurableSteps = allSteps.filter((step) => !PROTECTED_STEP_IDS.has(step.id));

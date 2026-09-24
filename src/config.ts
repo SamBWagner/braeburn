@@ -10,11 +10,18 @@ export type ConfigDefaultsProfile = "legacy" | "conservative-v2";
 export const LEGACY_DEFAULT_OFF_STEP_IDS = new Set(["nvm", "pyenv", "rustup", "uv", "gh", "aspire"]);
 export const CONSERVATIVE_DEFAULT_ON_STEP_IDS = new Set(["homebrew", "npm", "braeburn", "pip", "dotnet"]);
 
+export type CustomCommand = {
+  id: string;
+  name: string;
+  command: string;
+};
+
 export type BraeburnConfig = {
   // Exception to the no-boolean-parameters rule: persisted config stores explicit on/off flags.
   steps: Record<string, boolean>;
   logo?: boolean;
   defaultsProfile?: ConfigDefaultsProfile;
+  custom?: CustomCommand[];
 };
 
 const EMPTY_CONFIG: BraeburnConfig = { steps: {} };
@@ -22,6 +29,7 @@ const EMPTY_CONFIG: BraeburnConfig = { steps: {} };
 const LOGO_SETTING_ID = "logo";
 const DEFAULTS_PROFILE_SETTING_ID = "defaultsProfile";
 const LEGACY_PROFILE: ConfigDefaultsProfile = "legacy";
+const CUSTOM_COMMAND_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export class ConfigReadError extends Error {
   readonly configPath: string;
@@ -81,6 +89,63 @@ function parseLogo(rawValue: unknown): boolean | undefined {
   throw new Error('"logo" must be true or false.');
 }
 
+function parseCustomCommandText(rawValue: unknown, fieldPath: string): string {
+  if (typeof rawValue !== "string") {
+    throw new Error(`"${fieldPath}" must be a string.`);
+  }
+
+  if (rawValue.trim().length === 0) {
+    throw new Error(`"${fieldPath}" must not be blank.`);
+  }
+
+  return rawValue;
+}
+
+function parseCustomCommandId(rawValue: unknown, fieldPath: string): string {
+  if (typeof rawValue !== "string") {
+    throw new Error(`"${fieldPath}" must be a string.`);
+  }
+
+  if (!CUSTOM_COMMAND_ID_PATTERN.test(rawValue)) {
+    throw new Error(`"${fieldPath}" must be a lowercase slug.`);
+  }
+
+  return rawValue;
+}
+
+function parseCustomCommands(rawValue: unknown): CustomCommand[] | undefined {
+  if (rawValue === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(rawValue)) {
+    throw new Error('"custom" must be an array of custom command tables.');
+  }
+
+  const customCommands: CustomCommand[] = [];
+  const customCommandIds = new Set<string>();
+
+  for (const [customCommandIndex, rawCustomCommand] of rawValue.entries()) {
+    if (typeof rawCustomCommand !== "object" || rawCustomCommand === null || Array.isArray(rawCustomCommand)) {
+      throw new Error(`"custom[${customCommandIndex}]" must be a command table.`);
+    }
+
+    const customCommand = rawCustomCommand as Record<string, unknown>;
+    const id = parseCustomCommandId(customCommand.id, `custom[${customCommandIndex}].id`);
+    const name = parseCustomCommandText(customCommand.name, `custom[${customCommandIndex}].name`);
+    const command = parseCustomCommandText(customCommand.command, `custom[${customCommandIndex}].command`);
+
+    if (customCommandIds.has(id)) {
+      throw new Error(`Duplicate custom command ID "${id}".`);
+    }
+
+    customCommandIds.add(id);
+    customCommands.push({ id, name, command });
+  }
+
+  return customCommands;
+}
+
 function isMissingFileError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
@@ -90,6 +155,7 @@ export function parseConfig(rawConfig: string): BraeburnConfig {
   const steps = parseSteps(parsed.steps);
   const logo = parseLogo(parsed.logo);
   const defaultsProfile = parseDefaultsProfile(parsed[DEFAULTS_PROFILE_SETTING_ID]);
+  const custom = parseCustomCommands(parsed.custom);
   const config: BraeburnConfig = { steps };
 
   if (logo !== undefined) {
@@ -100,7 +166,54 @@ export function parseConfig(rawConfig: string): BraeburnConfig {
     config.defaultsProfile = defaultsProfile;
   }
 
+  if (custom !== undefined) {
+    config.custom = custom;
+  }
+
   return config;
+}
+
+export function createCustomCommandId(name: string): string {
+  const id = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  if (!CUSTOM_COMMAND_ID_PATTERN.test(id)) {
+    throw new Error('"name" must contain at least one ASCII letter or number.');
+  }
+
+  return id;
+}
+
+export function addCustomCommandToConfig(
+  config: BraeburnConfig,
+  input: { name: string; command: string },
+): { id: string; updatedConfig: BraeburnConfig } {
+  const name = parseCustomCommandText(input.name, "name");
+  const command = parseCustomCommandText(input.command, "command");
+  const id = createCustomCommandId(name);
+  const updatedConfig = structuredClone(config);
+  const customCommands = updatedConfig.custom ?? [];
+
+  if (customCommands.some((customCommand) => customCommand.id === id)) {
+    throw new Error(`Custom command "${id}" already exists.`);
+  }
+
+  updatedConfig.custom = [...customCommands, { id, name, command }];
+  return { id, updatedConfig };
+}
+
+export function removeCustomCommandFromConfig(
+  config: BraeburnConfig,
+  id: string,
+): { removedCommand: CustomCommand | undefined; updatedConfig: BraeburnConfig } {
+  const updatedConfig = structuredClone(config);
+  const customCommands = updatedConfig.custom ?? [];
+  const removedCommand = customCommands.find((customCommand) => customCommand.id === id);
+
+  updatedConfig.custom = customCommands.filter((customCommand) => customCommand.id !== id);
+  return { removedCommand, updatedConfig };
 }
 
 function isStepEnabledByDefault(profile: ConfigDefaultsProfile, stepId: string): boolean {
@@ -236,6 +349,10 @@ export function cleanConfigForWrite(config: BraeburnConfig): BraeburnConfig {
 
   if (config.defaultsProfile && config.defaultsProfile !== LEGACY_PROFILE) {
     cleaned.defaultsProfile = config.defaultsProfile;
+  }
+
+  if (config.custom && config.custom.length > 0) {
+    cleaned.custom = structuredClone(config.custom);
   }
 
   return cleaned;

@@ -16,6 +16,7 @@ export type Step = {
   description: string;
   categoryId: StepCategoryId;
   warning?: string;
+  promptQuestion?: string;
   brewPackageToInstall?: string;
   checkIsAvailable: () => Promise<boolean>;
   run: (context: StepRunContext) => Promise<void>;

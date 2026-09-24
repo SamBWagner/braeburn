@@ -11,6 +11,7 @@ describe("step categories", () => {
       "aspire",
       "shell",
       "maintenance",
+      "custom",
     ]);
   });
 

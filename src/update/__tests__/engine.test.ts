@@ -97,6 +97,39 @@ describe("runUpdateEngine", () => {
     expect(states.at(-1)).toBe("complete");
   });
 
+  it("uses a step-specific prompt question and warning", async () => {
+    const { dependencies } = createEngineDependencies();
+    const prompts: { question: string; warning: string | undefined }[] = [];
+
+    await runUpdateEngine({
+      steps: [makeStep({
+        id: "custom-claude-code",
+        name: "Claude Code",
+        promptQuestion: "Run user-managed command \"Claude Code\"?",
+        warning: "User-managed command — review the configured command before running it.",
+      })],
+      promptMode: "interactive",
+      version: "1.0.0",
+      logoVisibility: "hidden",
+      askForConfirmation: async () => "yes",
+      collectVersions: async () => [],
+      onStateChanged: (state) => {
+        if (state.currentPrompt) {
+          prompts.push({
+            question: state.currentPrompt.question,
+            warning: state.currentPrompt.warning,
+          });
+        }
+      },
+      dependencies,
+    });
+
+    expect(prompts).toContainEqual({
+      question: "Run user-managed command \"Claude Code\"?",
+      warning: "User-managed command — review the configured command before running it.",
+    });
+  });
+
   it("skips installable unavailable steps when the user declines install", async () => {
     const { dependencies } = createEngineDependencies();
     const runStep = vi.fn(async () => {});

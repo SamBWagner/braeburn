@@ -205,6 +205,23 @@ describe("buildHeaderLines", () => {
     ]);
   });
 
+  it("separates user-managed commands from system categories", () => {
+    const lines = buildHeaderLines({
+      steps: [
+        makeStep({ id: "brew", name: "Homebrew", categoryId: "apps-packages" }),
+        makeStep({ id: "custom-claude-code", name: "Claude Code", categoryId: "custom" }),
+      ],
+      version: "1.2.3",
+      logoVisibility: "hidden",
+      currentStepIndex: 0,
+      currentPhase: "pending",
+      completedStepRecords: [],
+    });
+
+    expect(lines.map(stripAnsi)).toContain("User-managed commands");
+    expect(lines.map(stripAnsi)).not.toContain("System / User-managed commands");
+  });
+
   it("returns side-by-side layout with logo when visible and terminal is wide", () => {
     const lines = buildHeaderLines({
       steps,
